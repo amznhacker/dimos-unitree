@@ -95,10 +95,18 @@ class Robot(ABC):
         os.makedirs(self.output_dir, exist_ok=True)
 
         # Create output directory if it doesn't exist
-        logger.info(f"Robot outputs will be saved to: {self.output_dir}")
+        # Sanitize output_dir for logging
+        safe_output_dir = str(self.output_dir).replace('\n', '\\n').replace('\r', '\\r')
+        logger.info(f"Robot outputs will be saved to: {safe_output_dir}")
         
-        # Initialize spatial memory properties
-        self.spatial_memory_dir = spatial_memory_dir or os.path.join(self.output_dir, "spatial_memory")
+        # Initialize spatial memory properties with path validation
+        if spatial_memory_dir:
+            safe_spatial_dir = os.path.abspath(spatial_memory_dir)
+            if not safe_spatial_dir.startswith(os.path.abspath(os.getcwd())):
+                safe_spatial_dir = os.path.join(self.output_dir, "spatial_memory")
+            self.spatial_memory_dir = safe_spatial_dir
+        else:
+            self.spatial_memory_dir = os.path.join(self.output_dir, "spatial_memory")
         self.spatial_memory_collection = spatial_memory_collection
         self.db_path = os.path.join(self.spatial_memory_dir, "chromadb_data")
         self.visual_memory_path = os.path.join(self.spatial_memory_dir, "visual_memory.pkl")
@@ -158,7 +166,7 @@ class Robot(ABC):
         if not self.ros_control or not self.ros_control.video_provider:
             raise RuntimeError("No ROS video provider available")
 
-        print(f"Starting ROS video stream at {fps} FPS...")
+        logger.info(f"Starting ROS video stream at {fps} FPS...")
 
         # Get base stream from video provider
         video_stream = self.ros_control.video_provider.capture_video_as_observable(
@@ -227,7 +235,7 @@ class Robot(ABC):
         return self.ros_control.spin(degrees, speed)
 
     def webrtc_req(self, api_id: int, topic: str = None, parameter: str = '', 
-                  priority: int = 0, request_id: str = None, data=None, timeout: float = 1000.0) -> bool:
+                  priority: int = 0, request_id: str = None, data=None, timeout: float = 30.0) -> bool:
         """Send a WebRTC request command to the robot.
         
         Args:
@@ -352,7 +360,6 @@ class Robot(ABC):
         
         if self.ros_control:
             self.ros_control.cleanup()
-        self.disposables.dispose()
 
 class MockRobot(Robot):
     def __init__(self):

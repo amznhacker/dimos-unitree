@@ -79,7 +79,7 @@ class UnitreeGo2(Robot):
             spatial_memory_collection: Name of the collection in the ChromaDB database.
             new_memory: If True, creates a new spatial memory from scratch.
         """
-        print(f"Initializing UnitreeGo2 with use_ros: {use_ros} and use_webrtc: {use_webrtc}")
+        logger.info(f"Initializing UnitreeGo2 with use_ros: {use_ros} and use_webrtc: {use_webrtc}")
         if not (use_ros ^ use_webrtc):  # XOR operator ensures exactly one is True
             raise ValueError("Exactly one video/control provider (ROS or WebRTC) must be enabled")
 
@@ -162,27 +162,33 @@ class UnitreeGo2(Robot):
             self.person_tracking_stream = person_tracking_stream
             self.object_tracking_stream = object_tracking_stream
 
-        # Initialize the local planner and create BEV visualization stream
-        self.local_planner = VFHPurePursuitPlanner(
-            get_costmap=self.ros_control.topic_latest("/local_costmap/costmap", Costmap),
-            transform=self.ros_control,
-            move_vel_control=self.ros_control.move_vel_control,
-            robot_width=0.36,  # Unitree Go2 width in meters
-            robot_length=0.6,  # Unitree Go2 length in meters
-            max_linear_vel=0.5,
-            lookahead_distance=1.0,
-            visualization_size=500,  # 500x500 pixel visualization
-        )
+        # Initialize planners only if ROS control is available
+        if self.ros_control is not None:
+            # Initialize the local planner and create BEV visualization stream
+            self.local_planner = VFHPurePursuitPlanner(
+                get_costmap=self.ros_control.topic_latest("/local_costmap/costmap", Costmap),
+                transform=self.ros_control,
+                move_vel_control=self.ros_control.move_vel_control,
+                robot_width=0.36,  # Unitree Go2 width in meters
+                robot_length=0.6,  # Unitree Go2 length in meters
+                max_linear_vel=0.5,
+                lookahead_distance=1.0,
+                visualization_size=500,  # 500x500 pixel visualization
+            )
 
-        self.global_planner = AstarPlanner(
-            conservativism=20,  # how close to obstacles robot is allowed to path plan
-            set_local_nav=lambda path, stop_event=None, goal_theta=None: navigate_path_local(self, path, timeout=120.0, goal_theta=goal_theta, stop_event=stop_event),
-            get_costmap=self.ros_control.topic_latest("map", Costmap),
-            get_robot_pos=lambda: self.ros_control.transform_euler_pos("base_link"),
-        )
+            self.global_planner = AstarPlanner(
+                conservativism=20,  # how close to obstacles robot is allowed to path plan
+                set_local_nav=lambda path, stop_event=None, goal_theta=None: navigate_path_local(self, path, timeout=120.0, goal_theta=goal_theta, stop_event=stop_event),
+                get_costmap=self.ros_control.topic_latest("map", Costmap),
+                get_robot_pos=lambda: self.ros_control.transform_euler_pos("base_link"),
+            )
 
-        # Create the visualization stream at 5Hz
-        self.local_planner_viz_stream = self.local_planner.create_stream(frequency_hz=5.0)
+            # Create the visualization stream at 5Hz
+            self.local_planner_viz_stream = self.local_planner.create_stream(frequency_hz=5.0)
+        else:
+            self.local_planner = None
+            self.global_planner = None
+            self.local_planner_viz_stream = None
 
     def get_skills(self) -> Optional[SkillLibrary]:
         return self.skill_library
@@ -196,6 +202,8 @@ class UnitreeGo2(Robot):
                 - position: Tuple[float, float, float] (x, y, z)
                 - rotation: Tuple[float, float, float] (roll, pitch, yaw) in radians
         """
+        if self.ros_control is None:
+            raise RuntimeError("ROS control is not available")
+        
         [position, rotation] = self.ros_control.transform_euler("base_link")
-
         return position, rotation

@@ -1,0 +1,121 @@
+# Performance Monitoring Alert Configuration
+
+# Global alert settings
+settings:
+  enabled: true
+  log_level: WARNING
+  notification_cooldown: 60  # seconds between repeated alerts
+
+# Alert thresholds
+thresholds:
+  performance:
+    min_fps: 15.0
+    max_latency_ms: 100.0
+    
+  memory:
+    max_memory_gb: 4.0
+    max_gpu_memory_gb: 4.0
+    
+  utilization:
+    max_gpu_utilization: 95.0
+    max_cpu_utilization: 80.0
+
+# Alert severity levels
+severity_levels:
+  critical:
+    conditions:
+      - metric: fps
+        operator: "<"
+        value: 10.0
+      - metric: latency_ms
+        operator: ">"
+        value: 200.0
+      - metric: memory_gb
+        operator: ">"
+        value: 6.0
+        
+  warning:
+    conditions:
+      - metric: fps
+        operator: "<"
+        value: 15.0
+      - metric: latency_ms
+        operator: ">"
+        value: 100.0
+      - metric: memory_gb
+        operator: ">"
+        value: 4.0
+        
+  info:
+    conditions:
+      - metric: fps
+        operator: "<"
+        value: 20.0
+      - metric: detection_count
+        operator: "=="
+        value: 0
+
+# Alert handlers
+handlers:
+  logging:
+    enabled: true
+    format: "[{severity}] {message} (metric: {value:.2f}, threshold: {threshold:.2f})"
+    
+  callback:
+    enabled: false
+    module: "dimos.perception.monitoring.handlers"
+    class: "AlertCallback"
+    
+  metrics_db:
+    enabled: true
+    connection: "sqlite:///perception_metrics.db"
+    table: "performance_alerts"
+
+# Alert rules
+rules:
+  - name: "Low FPS"
+    description: "Frame rate has dropped below threshold"
+    metric: fps
+    condition: "< min_fps"
+    severity: warning
+    handlers: [logging, metrics_db]
+    
+  - name: "High Latency"
+    description: "Processing latency exceeds threshold"
+    metric: latency_ms
+    condition: "> max_latency_ms"
+    severity: warning
+    handlers: [logging, metrics_db]
+    
+  - name: "Memory Warning"
+    description: "High memory usage detected"
+    metric: memory_mb
+    condition: "> max_memory_gb * 1024"
+    severity: warning
+    handlers: [logging, metrics_db]
+    
+  - name: "GPU Memory Warning"
+    description: "High GPU memory usage detected"
+    metric: gpu_memory_mb
+    condition: "> max_gpu_memory_gb * 1024"
+    severity: warning
+    handlers: [logging, metrics_db]
+    
+  - name: "Critical Performance"
+    description: "Critical performance degradation detected"
+    conditions:
+      - metric: fps
+        operator: "<"
+        value: 10.0
+      - metric: latency_ms
+        operator: ">"
+        value: 200.0
+    severity: critical
+    handlers: [logging, callback, metrics_db]
+    
+  - name: "No Detections"
+    description: "No objects detected in frame"
+    metric: detection_count
+    condition: "== 0"
+    severity: info
+    handlers: [logging]

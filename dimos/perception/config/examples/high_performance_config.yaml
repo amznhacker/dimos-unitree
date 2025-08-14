@@ -1,0 +1,51 @@
+# Configuration optimized for high-performance real-time detection
+# Uses lightweight models and optimized settings for speed
+
+detector:
+  model_type: "yolo"
+  device: "cuda"
+  confidence_threshold: 0.4  # Lower threshold for higher recall
+  class_filter: ["person", "car", "bicycle", "dog"]  # Limited classes
+  extra_params:
+    model_size: "yolov5s"  # Small model for speed
+    nms_threshold: 0.5
+    use_fp16: true
+    batch_size: 1
+    enable_tensorrt: true  # Use TensorRT optimization
+    workspace_size: 4096  # TensorRT workspace size in MB
+
+tracker:
+  max_age: 3  # Short tracking persistence for real-time
+  min_hits: 1  # Quick track confirmation
+  iou_threshold: 0.3
+  extra_params:
+    use_kalman_filter: false  # Disable for speed
+    simple_matching: true  # Use simpler matching algorithm
+    max_prediction_age: 5
+
+stream:
+  camera_intrinsics: [500.0, 500.0, 320.0, 240.0]
+  gt_depth_scale: 1000.0
+  min_depth: 0.3
+  max_depth: 5.0  # Reduced range for faster processing
+  extra_params:
+    enable_depth_filtering: true
+    depth_filter_threshold: 0.3
+    enable_temporal_filtering: false  # Disable for speed
+    downscale_factor: 2  # Process at half resolution
+    skip_frames: 1  # Process every other frame
+
+extra_params:
+  enable_visualization: false  # Disable visualization for speed
+  save_debug_images: false
+  performance_monitoring:
+    log_fps: true
+    log_latency: true
+    profiling_enabled: true
+    latency_threshold_ms: 33  # Target 30 FPS
+  optimization:
+    enable_cuda_graphs: true  # Use CUDA graphs for static networks
+    enable_cuda_streams: true  # Use multiple CUDA streams
+    pin_memory: true
+    async_processing: true
+    thread_pool_size: 2

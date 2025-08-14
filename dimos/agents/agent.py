@@ -140,7 +140,6 @@ class LLMAgent(Agent):
         process_all_inputs (bool): Whether to process every input emission (True) or 
             skip emissions when the agent is busy processing a previous input (False).
     """
-    logging_file_memory_lock = threading.Lock()
 
     def __init__(self,
                  dev_name: str = "NA",
@@ -181,6 +180,7 @@ class LLMAgent(Agent):
         self.frame_processor: Optional[FrameProcessor] = None
         self.output_dir: str = os.path.join(os.getcwd(), "assets", "agent")
         self.process_all_inputs: bool = process_all_inputs
+        self.logging_file_memory_lock = threading.Lock()  # Instance-level lock
         os.makedirs(self.output_dir, exist_ok=True)
         
         # Subject for emitting responses
@@ -329,9 +329,15 @@ class LLMAgent(Agent):
             for tool_call in message.tool_calls:
                 has_called_tools = True
                 name = tool_call.function.name
-                args = json.loads(tool_call.function.arguments)
+                try:
+                    args = json.loads(tool_call.function.arguments)
+                except json.JSONDecodeError as e:
+                    logger.error(f"Invalid JSON in tool arguments: {e}")
+                    continue
                 result = skill_library.call(name, **args)
-                logger.info(f"Function Call Results: {result}")
+                # Sanitize result for logging
+                safe_result = str(result).replace('\n', '\\n').replace('\r', '\\r')
+                logger.info(f"Function Call Results: {safe_result}")
                 new_messages.append({
                     "role": "tool",
                     "tool_call_id": tool_call.id,
@@ -437,10 +443,16 @@ class LLMAgent(Agent):
             output_dir = self.output_dir
         if response is not None:
             with self.logging_file_memory_lock:
-                log_path = os.path.join(output_dir, 'memory.txt')
+                # Sanitize output_dir to prevent path traversal
+                safe_output_dir = os.path.abspath(output_dir)
+                if not safe_output_dir.startswith(os.path.abspath(os.getcwd())):
+                    safe_output_dir = self.output_dir
+                log_path = os.path.join(safe_output_dir, 'memory.txt')
                 with open(log_path, 'a') as file:
-                    file.write(f"{self.dev_name}: {response}\n")
-                logger.info(f"LLM Response [{self.dev_name}]: {response}")
+                    # Sanitize response to prevent log injection
+                    safe_response = str(response).replace('\n', '\\n').replace('\r', '\\r')
+                    file.write(f"{self.dev_name}: {safe_response}\n")
+                logger.info(f"LLM Response [{self.dev_name}]: {safe_response}")
 
     def subscribe_to_image_processing(
             self,
@@ -648,7 +660,10 @@ class LLMAgent(Agent):
     def dispose_all(self):
         """Disposes of all active subscriptions managed by this agent."""
         super().dispose_all()
-        self.response_subject.on_completed()
+        try:
+            self.response_subject.on_completed()
+        except Exception:
+            pass  # Subject may already be completed
 
 
 # endregion LLMAgent Base Class (Generic LLM Agent)

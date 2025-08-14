@@ -1,0 +1,36 @@
+# Default perception configuration
+# This configuration uses Detic for object detection with LVIS vocabulary
+
+detector:
+  model_type: "detic"
+  device: "cuda"
+  confidence_threshold: 0.5
+  vocabulary: "lvis"
+  extra_params:
+    use_fp16: true
+    batch_size: 1
+
+tracker:
+  max_age: 5
+  min_hits: 3
+  iou_threshold: 0.3
+  extra_params:
+    use_kalman_filter: true
+    motion_model: "constant_velocity"
+
+stream:
+  # Default camera intrinsics for Intel RealSense D435
+  camera_intrinsics: [386.526, 386.526, 319.75, 239.75]
+  gt_depth_scale: 1000.0
+  min_depth: 0.1
+  max_depth: 10.0
+  extra_params:
+    enable_depth_filtering: true
+    depth_filter_threshold: 0.1
+    enable_temporal_filtering: true
+    temporal_filter_alpha: 0.1
+
+extra_params:
+  enable_visualization: true
+  save_debug_images: false
+  debug_output_dir: "debug_output"

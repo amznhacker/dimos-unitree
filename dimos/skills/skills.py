@@ -22,7 +22,6 @@ from dimos.types.constants import Colors
 # Configure logging for the module
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
-logger.setLevel(logging.INFO)
 
 # region SkillLibrary
 
@@ -98,7 +97,7 @@ class SkillLibrary:
     def __contains__(self, skill: "AbstractSkill") -> bool:
         return skill in self.registered_skills
     
-    def __getitem__(self, index):
+    def __getitem__(self, index: int) -> "AbstractSkill":
         return self.registered_skills[index]
     
     # ==== Calling a Function ====
@@ -109,12 +108,12 @@ class SkillLibrary:
         # Key based only on the name
         key = name
         
-        print(f"Preparing to create instance with name: {name} and args: {kwargs}")
+        logger.info(f"Preparing to create instance with name: {name} and args: {kwargs}")
 
         if key not in self._instances:
             # Instead of creating an instance, store the args for later use
             self._instances[key] = kwargs
-            print(f"Stored args for later instance creation: {name} with args: {kwargs}")
+            logger.info(f"Stored args for later instance creation: {name} with args: {kwargs}")
 
     def call(self, name, **args):
         # Get the stored args if available; otherwise, use an empty dict
@@ -135,7 +134,7 @@ class SkillLibrary:
 
         # Initialize the instance with the merged arguments
         instance = skill_class(**complete_args)
-        print(f"Instance created and function called for: {name} with args: {complete_args}")
+        logger.info(f"Instance created and function called for: {name} with args: {complete_args}")
         
         # Call the instance directly
         return instance()
@@ -147,7 +146,7 @@ class SkillLibrary:
         # print(f"{Colors.YELLOW_PRINT_COLOR}Tools JSON: {tools_json}{Colors.RESET_COLOR}")
         return tools_json
     
-    def get_list_of_skills_as_json(self, list_of_skills: list["AbstractSkill"]) -> list[str]:
+    def get_list_of_skills_as_json(self, list_of_skills: list["AbstractSkill"]) -> list[Any]:
         return list(map(pydantic_function_tool, list_of_skills))
         
     
@@ -162,7 +161,9 @@ class SkillLibrary:
         """
         name = name.lower()
         self._running_skills[name] = (instance, subscription)
-        logger.info(f"Registered running skill: {name}")
+        # Sanitize name for logging
+        safe_name = str(name).replace('\n', '\\n').replace('\r', '\\r')
+        logger.info(f"Registered running skill: {safe_name}")
         
     def unregister_running_skill(self, name: str):
         """
@@ -176,8 +177,16 @@ class SkillLibrary:
         """
         name = name.lower()
         if name in self._running_skills:
+            instance, subscription = self._running_skills[name]
+            # Clean up resources before removal
+            try:
+                if subscription is not None and hasattr(subscription, 'dispose'):
+                    subscription.dispose()
+            except Exception as e:
+                logger.warning(f"Error disposing subscription for skill {name}: {e}")
             del self._running_skills[name]
-            logger.info(f"Unregistered running skill: {name}")
+            safe_name = str(name).replace('\n', '\\n').replace('\r', '\\r')
+            logger.info(f"Unregistered running skill: {safe_name}")
             return True
         return False
         
@@ -221,7 +230,9 @@ class SkillLibrary:
                 
                 # unregister the skill
                 self.unregister_running_skill(name)
-                return f"Successfully terminated skill: {name}"
+                import html
+                safe_name = html.escape(str(name))
+                return f"Successfully terminated skill: {safe_name}"
                 
             except Exception as e:
                 error_msg = f"Error terminating skill {name}: {e}"
@@ -230,7 +241,9 @@ class SkillLibrary:
                 self.unregister_running_skill(name)
                 return error_msg
         else:
-            return f"No running skill found with name: {name}"
+            import html
+            safe_name = html.escape(str(name))
+            return f"No running skill found with name: {safe_name}"
 
 # endregion SkillLibrary
 
@@ -239,14 +252,14 @@ class SkillLibrary:
 class AbstractSkill(BaseModel):
 
     def __init__(self, *args, **kwargs):
-        print("Initializing AbstractSkill Class")
+        logger.debug("Initializing AbstractSkill Class")
         super().__init__(*args, **kwargs)
         self._instances = {}
         self._list_of_skills = []  # Initialize the list of skills
-        print(f"Instances: {self._instances}")
+        logger.debug(f"Instances: {self._instances}")
 
     def clone(self) -> "AbstractSkill":
-        return AbstractSkill()
+        return self.__class__()
         
     
     def register_as_running(self, name: str, skill_library: SkillLibrary, subscription=None):
@@ -296,9 +309,7 @@ class AbstractRobotSkill(AbstractSkill):
     def __init__(self, *args, robot: Optional[Robot] = None, **kwargs):
         super().__init__(*args, **kwargs)
         self._robot = robot
-        print(f"{Colors.BLUE_PRINT_COLOR}"
-              f"Robot Skill Initialized with Robot: {robot}"
-              f"{Colors.RESET_COLOR}")
+        logger.info(f"Robot Skill Initialized with Robot: {robot}")
 
     def set_robot(self, robot: Robot) -> None:
         """Set the robot reference for this skills instance.
@@ -315,6 +326,6 @@ class AbstractRobotSkill(AbstractSkill):
                 f"No Robot instance provided to Robot Skill: {self.__class__.__name__}"
                 f"{Colors.RESET_COLOR}")
         else:
-            print(f"{Colors.BLUE_PRINT_COLOR}Robot Instance provided to Robot Skill: {self.__class__.__name__}{Colors.RESET_COLOR}")
+            logger.info(f"Robot Instance provided to Robot Skill: {self.__class__.__name__}")
         
 # endregion Abstract Robot Skill
